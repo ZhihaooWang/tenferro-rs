@@ -47,7 +47,7 @@ fn svd_batch_routing_covers_shape_dtype_and_driver_boundaries() {
                 for (driver, expected) in [
                     (
                         SvdDriver::Auto,
-                        if batched && !matches!(dtype, Complex32) {
+                        if batched && matches!(dtype, F64 | F32) {
                             GesvdjBatched
                         } else {
                             single

@@ -113,9 +113,10 @@ pub enum SvdDriver {
     /// same factors for every selection.
     ///
     /// For CUDA batches with more than one matrix and `1 <= m == n <= 32`,
-    /// `Auto` uses one `gesvdjBatched` call for `f64`, `f32` and `c64`.
-    /// `c32` retains per-matrix QR. Values-only calls use the same routing
-    /// with one scratch element per unused vector output on the batched path.
+    /// `Auto` uses one `gesvdjBatched` call for `f64` and `f32`.
+    /// `c64` and `c32` retain per-matrix QR (`gesvd`) pending an A100 comparison.
+    /// Values-only calls use the same routing with one scratch element per
+    /// unused vector output on the batched path.
     ///
     /// For other shapes, CUDA applies an empirical per-matrix threshold
     /// heuristic between [`Self::Jacobi`] (`gesvdj`) and [`Self::QrBased`]
@@ -127,7 +128,7 @@ pub enum SvdDriver {
     /// and the `primerose` A100 80GB PCIe sweeps (Slurm job `11054` for PR
     /// #3057, and Slurm job `11061` for #3058 across
     /// `n = 16, 64, 256, 512, 1024, 2048` for `f32` and `c32`):
-    /// - Double precision (`f64`/`c64`): for single matrices, large `f64` and all
+    /// - Double precision (`f64`/`c64`): large `f64` and all
     ///   `c64` use `gesvd`, measuring `rel_recon` `1.4e-14` (`f64`) and
     ///   `1.3e-14` (`c64`) at `n = 2048`, versus `1.2e-12` and `4.1e-12` under
     ///   explicit `gesvdj`.
@@ -171,8 +172,8 @@ pub enum SvdDriver {
     /// residual check, and it never selects [`Self::Polar`], so small singular
     /// values do not suffer `Polar`'s `~1e-6` perturbation.
     ///
-    /// CUDA uses `gesvdjBatched` for all four dtypes, including `c32`, when
-    /// `1 <= m == n <= 32` and the batch contains multiple matrices.
+    /// CUDA uses `gesvdjBatched` for all four dtypes, including `c64` and `c32`,
+    /// when `1 <= m == n <= 32` and the batch contains multiple matrices.
     /// Otherwise the per-matrix CUDA `Fast` heuristic applies:
     /// - `f64`: [`Self::Jacobi`] for `max(m, n) <= 1536`, else [`Self::QrBased`].
     /// - `f32`: [`Self::Jacobi`] for `max(m, n) <= 2048`, else [`Self::QrBased`].

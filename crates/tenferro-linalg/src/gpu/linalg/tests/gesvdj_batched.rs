@@ -57,13 +57,13 @@ fn cuda_svd_counts_batched_and_per_matrix_launches() {
         };
         check_launches::<f64>(&mut engine, [16, 16, 16], driver, expected);
         check_launches::<f32>(&mut engine, [16, 16, 16], driver, expected);
-        check_launches::<Complex64>(&mut engine, [16, 16, 16], driver, expected);
-        let c32 = if driver == SvdDriver::Auto {
+        let complex = if matches!(driver, SvdDriver::Auto | SvdDriver::QrBased) {
             (0, 16)
         } else {
-            expected
+            (1, 0)
         };
-        check_launches::<Complex32>(&mut engine, [16, 16, 16], driver, c32);
+        check_launches::<Complex64>(&mut engine, [16, 16, 16], driver, complex);
+        check_launches::<Complex32>(&mut engine, [16, 16, 16], driver, complex);
     }
     for shape in [[16, 16, 1], [33, 33, 4], [16, 8, 4]] {
         check_launches::<f64>(&mut engine, shape, SvdDriver::Auto, (0, shape[2]));

@@ -156,7 +156,17 @@ impl Batch {
         mut check: impl FnMut(usize, [f64; 4], f64),
     ) -> ([f64; 4], Option<f64>) {
         let device = &self.device;
-        let factors = if full {
+        let factors = if full && driver == SvdDriver::Fast {
+            // svd_full only accepts Auto. The options hook returns thin factors,
+            // which are full for square inputs. The unit test checks full dispatch.
+            assert_eq!(device.shape()[0], device.shape()[1]);
+            engine.svd_with_options(
+                device,
+                SvdOptions::default()
+                    .driver(driver)
+                    .shape(tenferro_linalg::SvdShape::Full),
+            )
+        } else if full {
             assert_eq!(driver, SvdDriver::Auto, "public full SVD uses Auto");
             engine.svd_full(device)
         } else {
@@ -297,6 +307,7 @@ fn cuda_svd_batched_factors_and_values() {
                 batch.assert_accuracy(&mut engine, driver, false);
             }
             batch.assert_accuracy(&mut engine, SvdDriver::Auto, true);
+            batch.assert_accuracy(&mut engine, SvdDriver::Fast, true);
         };
         for n in [8, 16, 32] {
             for b in [2, 16, 64] {
@@ -318,25 +329,43 @@ fn cuda_svd_batched_factors_and_values() {
 fn cuda_svd_batched_steady_state_has_no_uploads() {
     let mut engine = CudaEngine::open(tenferro_gpu::cuda::CudaDeviceId::from_ordinal(0)).unwrap();
     let runtime = engine.runtime().clone();
-    let batch = Batch::new(&engine, DType::C64, &[16, 16, 64], Case::Dense);
-    let (_, target_error) = batch.measure_accuracy(&mut engine, SvdDriver::Auto, false);
-    assert_eq!(target_error, None);
-    engine.svd(&batch.device).unwrap();
-    engine.svd_values(&batch.device).unwrap();
-    runtime.synchronize().unwrap();
-    let before = runtime.host_uploads();
-    engine.svd(&batch.device).unwrap();
-    runtime.synchronize().unwrap();
-    assert_eq!(
-        runtime.host_uploads() - before,
-        0,
-        "steady-state batched svd uploads"
-    );
-    engine.svd_values(&batch.device).unwrap();
-    runtime.synchronize().unwrap();
-    assert_eq!(
-        runtime.host_uploads() - before,
-        0,
-        "steady-state batched svd_values uploads"
-    );
+    for (dtype, driver) in [(DType::F64, SvdDriver::Auto), (DType::C64, SvdDriver::Fast)] {
+        let batch = Batch::new(&engine, dtype, &[16, 16, 64], Case::Dense);
+        let (_, target_error) = batch.measure_accuracy(&mut engine, driver, false);
+        assert_eq!(target_error, None);
+        for warmup in [true, false] {
+            let before = runtime.host_uploads();
+            if driver == SvdDriver::Auto {
+                engine.svd(&batch.device).unwrap();
+            } else {
+                engine
+                    .svd_with_options(&batch.device, SvdOptions::default().driver(driver))
+                    .unwrap();
+            }
+            runtime.synchronize().unwrap();
+            if !warmup {
+                assert_eq!(
+                    runtime.host_uploads() - before,
+                    0,
+                    "{dtype:?} {driver:?} svd uploads"
+                );
+            }
+            let before = runtime.host_uploads();
+            if driver == SvdDriver::Auto {
+                engine.svd_values(&batch.device).unwrap();
+            } else {
+                engine
+                    .svd_values_with_driver(&batch.device, driver)
+                    .unwrap();
+            }
+            runtime.synchronize().unwrap();
+            if !warmup {
+                assert_eq!(
+                    runtime.host_uploads() - before,
+                    0,
+                    "{dtype:?} {driver:?} svd_values uploads"
+                );
+            }
+        }
+    }
 }

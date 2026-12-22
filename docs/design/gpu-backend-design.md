@@ -544,7 +544,8 @@ has no execution implementation.
 
 For CUDA SVD of square matrices of order 1 through 32, a product of trailing
 batch dimensions greater than one enables cuSOLVER `gesvdjBatched` (#3061).
-`Auto` batches `f64`, `f32` and `c64`, keeping `c32` on per-matrix `gesvd`.
+`Auto` batches `f64` and `f32`, keeping `c64` and `c32` on per-matrix `gesvd`
+pending an A100 comparison.
 `Fast` and `Jacobi` batch all four dtypes. Explicit QR and polar requests
 remain per matrix. Empty inputs take the existing empty-output path.
 

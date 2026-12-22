@@ -295,8 +295,9 @@ fn svd_fast_gesvdj_max_dim(dtype: CudaDataType) -> usize {
 /// backend-neutral.
 ///
 /// Batches of multiple square matrices of order 1..=32 use gesvdjBatched
-/// for Jacobi and Fast, and for Auto except Complex32. Other cases follow
-/// the per-matrix rules below.
+/// for all four dtypes with `Jacobi` and `Fast`. `Auto` batches `f64` and `f32`,
+/// keeping `c64` and `c32` on per-matrix `gesvd` pending an A100 comparison.
+/// Other cases follow the per-matrix rules below.
 ///
 /// - `Auto` selects `gesvdj` when `max(m, n) <= svd_auto_gesvdj_max_dim(dtype)`
 ///   (`f64`: 512, `f32`: 64, `c64`/`c32`: 0), otherwise `gesvd`. It never
@@ -344,10 +345,8 @@ fn select_svd_driver(
     let small_square_batch = m > 0 && m == n && n <= GESVDJ_BATCHED_MAX_DIM && batch_total > 1;
     match driver {
         SvdDriver::Auto if small_square_batch => match dtype {
-            CudaDataType::Complex32 => CusolverSvdRoutine::Gesvd,
-            CudaDataType::F64 | CudaDataType::F32 | CudaDataType::Complex64 => {
-                CusolverSvdRoutine::GesvdjBatched
-            }
+            CudaDataType::Complex64 | CudaDataType::Complex32 => CusolverSvdRoutine::Gesvd,
+            CudaDataType::F64 | CudaDataType::F32 => CusolverSvdRoutine::GesvdjBatched,
         },
         SvdDriver::Fast | SvdDriver::Jacobi if small_square_batch => {
             CusolverSvdRoutine::GesvdjBatched
